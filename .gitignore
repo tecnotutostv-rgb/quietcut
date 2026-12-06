@@ -1,0 +1,13 @@
+# Runtime & caches
+cache/
+models/
+.tmp/
+
+# Python virtual environment & bytecode
+.venv/
+__pycache__/
+*.pyc
+
+# OS metadata
+.DS_Store
+Thumbs.db

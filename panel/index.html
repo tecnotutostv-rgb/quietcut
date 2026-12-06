@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    /* UXP CSS notes: gap, box-shadow, and position:sticky are unreliable in Premiere UXP;
+       use margins for spacing and an explicit scroll container (#content). */
+    :root {
+      --bg: #0a0c10;
+      --bg2: #0e1116;
+      --card: #14181f;
+      --card2: #1b2029;
+      --card3: #222935;
+      --input-bg: #0d1014;
+      --border: #232a35;
+      --border2: #303948;
+      --border3: #3d4756;
+      --text: #eef2f7;
+      --muted: #a0abba;
+      --dim: #6b7585;
+      --accent: #19c6ff;
+      --accent2: #86e4ff;
+      --accent-ink: #03212d;
+      --accent-bg: rgba(25, 198, 255, 0.12);
+      --accent-border: rgba(25, 198, 255, 0.45);
+      --ok: #3ddc84;
+      --ok-bg: rgba(61, 220, 132, 0.12);
+      --err: #ff5f70;
+      --err-bg: rgba(255, 95, 112, 0.12);
+      --amber: #ffc94d;
+      --amber-bg: rgba(255, 201, 77, 0.14);
+      --font: "SF Pro Text", -apple-system, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      --mono: "SF Mono", "Cascadia Code", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: var(--font);
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text);
+      background-color: var(--bg);
+    }
+    #content {
+      position: absolute;
+      top: 0; bottom: 0; left: 0; right: 0;
+      overflow-y: scroll;
+      padding: 12px;
+    }
+    #content.withUndo { bottom: 86px; }
+
+    /* ---------- Header ---------- */
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .topbar-right { display: flex; align-items: center; }
+    #btnSettings {
+      display: inline-block; width: 26px; height: 26px; line-height: 23px; margin: 0 0 0 6px; padding: 0;
+      border-radius: 13px; font-size: 16px; color: var(--muted); background-color: transparent; border-color: transparent;
+    }
+    #btnSettings:hover { color: var(--text); background-color: var(--card2); border-color: var(--border2); }
+    #btnSettings.active { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-bg); }
+    .brand { display: flex; align-items: center; }
+    .logo {
+      width: 26px; height: 26px; margin-right: 9px; border-radius: 8px;
+      background-color: var(--accent);
+      background-image: linear-gradient(135deg, #86e4ff, #19c6ff 55%, #0b6fa6);
+      color: #03212d; font-weight: 800; font-size: 15px; line-height: 26px; text-align: center;
+    }
+    h1 { font-size: 14.5px; font-weight: 700; margin: 0; color: var(--text); }
+    .sub { color: var(--dim); font-size: 11px; }
+    .note { color: var(--muted); margin: 0 0 8px 0; font-size: 11.5px; }
+    #engineStatus {
+      font-size: 11px; font-weight: 600; height: 22px; line-height: 20px; padding: 0 10px; border-radius: 11px;
+      color: var(--muted); background-color: var(--card2); border: 1px solid var(--border);
+    }
+    #engineStatus.ok { color: var(--ok); border-color: var(--ok); background-color: var(--ok-bg); }
+    #engineStatus.err { color: var(--err); border-color: var(--err); background-color: var(--err-bg); }
+
+    /* ---------- Cards ---------- */
+    .card {
+      background-color: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    h2 {
+      font-size: 10.5px; font-weight: 600; margin: 0 0 8px 0; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.7px;
+    }
+    .card h2.sep { margin-top: 14px; }
+    #sequenceLabel { color: var(--text); font-weight: 600; margin-bottom: 8px; }
+    .checkbox { display: flex; align-items: center; margin-bottom: 6px; color: var(--muted); cursor: pointer; }
+    .checkbox input { flex: none; margin: 0 8px 0 0; }
+    .checkbox span { flex: 1; }
+    .checkbox.disabled { opacity: 0.5; cursor: default; }
+
+    /* ---------- Segmented controls & buttons ---------- */
+    .segments {
+      display: flex; margin: 0 0 8px 0; padding: 3px;
+      background-color: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .segments .btn {
+      flex: 1; width: auto; margin: 0; padding: 5px 4px; text-align: center; border-radius: 7px;
+      background-color: transparent; border: 1px solid transparent; color: var(--dim);
+    }
+    .segments .btn:hover { color: var(--text); background-color: var(--card2); }
+    .segments .btn.active { color: var(--text); background-color: var(--card3); border-color: var(--border2); font-weight: 600; }
+
+    .btn {
+      display: block;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      width: 100%;
+      margin: 0 0 6px 0;
+      padding: 8px 10px;
+      font-family: var(--font);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      background-color: var(--card2);
+      border: 1px solid var(--border2);
+      border-radius: 10px;
+    }
+    .btn:hover { background-color: var(--card3); border-color: var(--border3); }
+    .btn:active { background-color: var(--card); }
+    .btn.primary {
+      background-color: var(--accent);
+      background-image: linear-gradient(180deg, #86e4ff, #19c6ff);
+      border-color: #19c6ff; color: var(--accent-ink); font-weight: 700;
+    }
+    .btn.primary:hover { background-image: linear-gradient(180deg, #a3ecff, #3fd2ff); }
+    .btn.disabled { opacity: 0.45; pointer-events: none; }
+    .busy .btn { opacity: 0.45; pointer-events: none; }
+    .row { display: flex; }
+    .row .btn { margin-right: 6px; }
+    .row .btn:last-child { margin-right: 0; }
+    .param { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .param span, .param label { color: var(--muted); }
+    select, input[type="text"] {
+      color: var(--text); background-color: var(--input-bg); border: 1px solid var(--border2);
+      border-radius: 8px; padding: 4px 7px; font-family: var(--font);
+    }
+    select:hover, input[type="text"]:hover { border-color: var(--border3); }
+    select:focus, input[type="text"]:focus { border-color: var(--accent); }
+    #presetSelect { flex: 1; margin-right: 8px; }
+    #presetName { flex: 1; width: auto; text-align: left; }
+    .param input[type="text"] { width: 70px; text-align: right; }
+    .select-sm { width: 135px; }
+
+    /* ---------- Messages & results ---------- */
+    #summaryBox {
+      padding: 9px 10px; margin-bottom: 8px; color: var(--muted);
+      background-color: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    }
+    #summaryBox b { color: var(--text); }
+    #warningsBox { color: var(--amber); margin-bottom: 6px; }
+    #errorBox {
+      color: var(--err); background-color: var(--err-bg); border: 1px solid var(--err);
+      border-radius: 10px; padding: 8px 10px; margin: 0 0 10px 0; white-space: pre-wrap;
+    }
+    #progressBox {
+      color: var(--accent); background-color: var(--accent-bg); border: 1px solid var(--accent-border);
+      border-radius: 10px; padding: 8px 10px; margin: 0 0 10px 0; font-weight: 600;
+    }
+    #doneBox {
+      color: var(--ok); background-color: var(--ok-bg); border: 1px solid var(--ok);
+      border-radius: 10px; padding: 8px 10px; margin: 0 0 10px 0;
+    }
+    #cutList {
+      overflow-y: scroll; max-height: 180px; margin-bottom: 8px;
+      background-color: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    }
+    .cut-item {
+      display: flex; align-items: center;
+      padding: 5px 8px; border-bottom: 1px solid var(--border); cursor: pointer; color: var(--muted);
+    }
+    .cut-item:hover { background-color: var(--card2); color: var(--text); }
+    .cut-item .cut-text { flex: 1; }
+    .cut-item .btn.save-cut { flex: none; color: #8ab4ff; border-color: #2a3f66; }
+    .cut-item.saved { color: #8ab4ff; background-color: #0f1f3a; }
+    .cut-item.saved .btn.save-cut { color: #ff8a8a; border-color: #5a2a2a; }
+    .cut-item.level-loud { color: #ffcf80; border-left: 3px solid #ffb340; background-color: #2a1d08; }
+    .cut-item.level-soft { color: #e6d3b0; }
+    .cuts-alert { color: #ffb340; font-weight: 600; }
+
+    #logArea {
+      width: 100%; height: 90px; font-family: var(--mono); font-size: 10px;
+      color: var(--muted); background-color: var(--input-bg); border: 1px solid var(--border); border-radius: 8px;
+    }
+
+    /* ---------- Sticky Undo footer ---------- */
+    #undoBar {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 84px; padding: 9px 12px 0;
+      color: var(--text); background-color: #0d2417; border-top: 2px solid var(--ok);
+    }
+    #undoBar .row { margin-bottom: 0; }
+    #undoText { margin-bottom: 8px; }
+    #undoText b { color: var(--ok); }
+
+    /* ---------- Waveform preview ---------- */
+    #waveWrap { margin-bottom: 8px; }
+    #wave {
+      position: relative; height: 176px; cursor: crosshair;
+      background-color: #0b1322; border: 1px solid #1d2a3d; border-radius: 10px;
+    }
+    #waveRuler { position: absolute; left: 0; right: 0; top: 0; height: 18px; border-bottom: 1px solid #1d2a3d; overflow: hidden; }
+    #waveRuler div {
+      position: absolute; top: 0; height: 18px; line-height: 18px; padding-left: 4px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600; color: #c9d4e3; border-left: 1px solid #3a4a62;
+    }
+    #waveArea { position: absolute; left: 0; right: 0; top: 19px; height: 157px; overflow: hidden; background-color: #17402a; }
+    #waveLane { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; background-color: #22c55e; border-top: 1px solid #0b1322; }
+    #waveLaneCuts div { position: absolute; bottom: 0; height: 12px; background-color: #ff3b3b; }
+    #waveBars div, #waveCuts div, #waveMapBars div { position: absolute; }
+    #waveMapBars { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; }
+    #waveCuts div { top: 0; height: 157px; background-color: #2a0b0f; border-left: 1px solid #ff3b3b; border-right: 1px solid #ff3b3b; }
+    #waveOutside div { position: absolute; top: 0; height: 157px; background-color: #2b3340; }
+    #waveSaved div { position: absolute; top: 0; height: 157px; background-color: #12305e; border-left: 1px solid #3b82f6; border-right: 1px solid #3b82f6; }
+    #waveLaneSaved div { position: absolute; bottom: 0; height: 12px; background-color: #3b82f6; }
+    #waveWheel { display: none; position: absolute; left: 0; top: 0; bottom: 0; right: -40px; overflow-y: scroll; cursor: crosshair; }
+    #waveWheel.active { display: block; }
+    #waveWheelTall { height: 471px; }
+    #waveScale div {
+      position: absolute; left: 0; width: 100%; padding-left: 4px; font-size: 9.5px; font-weight: 600;
+      color: #8fa0b8; border-top: 1px solid #1b2638;
+    }
+    #waveScale span { padding: 0 4px; border-radius: 3px; background-color: #0b1322; color: #c9d4e3; }
+    #waveTags div {
+      position: absolute; top: 4px; height: 16px; line-height: 16px; overflow: hidden; text-align: center;
+      font-family: var(--mono); font-size: 10px; font-weight: 700; pointer-events: none; color: #ff9a9a;
+    }
+    #waveTags div.saved { color: #9cc2ff; }
+    #waveTags div.silent { opacity: 0.7; }
+    #waveTags div.loud { color: #1f1600; background-color: #ffb340; border-radius: 4px; }
+    #waveThreshold { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #ffd24d; cursor: ns-resize; }
+    #waveThresholdText {
+      position: absolute; right: 6px; top: -17px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700;
+      color: #1f1600; background-color: #ffd24d;
+    }
+    #wavePlayhead { position: absolute; top: 0; width: 2px; height: 157px; background-color: #19c6ff; pointer-events: none; }
+    #waveControls, #waveZoom {
+      position: absolute; bottom: 6px; display: flex; align-items: center; padding: 3px; border-radius: 9px;
+      background-color: #090e18; border: 1px solid #2a3850; cursor: default;
+    }
+    #waveControls { left: 6px; }
+    #waveZoom { right: 6px; }
+    .btn.mini {
+      display: inline-block; width: auto; margin: 0 2px; height: 22px; line-height: 20px; padding: 0 8px;
+      font-size: 11px; border-radius: 6px; background-color: transparent; border-color: transparent; color: #c9d4e3;
+    }
+    .btn.mini:hover { background-color: #22304a; border-color: #22304a; color: #ffffff; }
+    #waveZoomTrack { position: relative; width: 74px; height: 22px; margin: 0 4px; cursor: pointer; }
+    #waveZoomLine { position: absolute; left: 0; right: 0; top: 10px; height: 2px; border-radius: 1px; background-color: #3a4a62; }
+    #waveZoomFill { position: absolute; left: 0; top: 10px; height: 2px; border-radius: 1px; background-color: #19c6ff; }
+    #waveZoomThumb {
+      position: absolute; top: 5px; width: 12px; height: 12px; border-radius: 6px;
+      background-color: #ffffff; border: 2px solid #19c6ff;
+    }
+    .wave-legend { display: flex; align-items: center; flex-wrap: wrap; margin: 7px 0 6px; font-size: 11px; color: var(--muted); }
+    .wave-legend .swatch { width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 0; }
+    .wave-legend .swatch.kept { background-color: #22c55e; }
+    .wave-legend .swatch.cut { background-color: #ff3b3b; }
+    .wave-legend .swatch.sound { background-color: #ffb340; }
+    .wave-legend .swatch.saved { background-color: #3b82f6; }
+    .wave-legend .swatch.outside { background-color: #4a5568; }
+    .wave-legend .dash { width: 14px; height: 0; border-top: 2px solid #ffd24d; margin: 0 5px 0 0; }
+    .wave-legend .item { display: flex; align-items: center; margin-right: 12px; }
+    .wave-legend .item.hidden { display: none; }
+    #waveReadout { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    #waveMap {
+      position: relative; height: 38px; background-color: #17402a; border: 1px solid #1d2a3d; border-radius: 8px;
+      cursor: pointer;
+    }
+    #waveMapPlayhead { position: absolute; top: 0; width: 2px; height: 36px; background-color: #19c6ff; pointer-events: none; }
+    #waveWindow {
+      position: absolute; top: 0; height: 36px; border: 2px solid #19c6ff; border-radius: 4px; cursor: grab;
+    }
+    #waveHandleLeft, #waveHandleRight { position: absolute; top: 0; width: 6px; height: 36px; background-color: #19c6ff; cursor: ew-resize; }
+    #waveHandleLeft { left: -1px; }
+    #waveHandleRight { right: -1px; }
+    .wave-map-axis { display: flex; justify-content: space-between; margin: 3px 2px 8px; font-family: var(--mono); font-size: 10px; color: var(--dim); }
+
+    #scopeGroup { margin-bottom: 6px; }
+    #scopeInfo { margin-bottom: 0; }
+    #whisperHint { color: var(--dim); font-size: 11px; margin: -2px 0 6px 22px; }
+    .lite * { border-radius: 0 !important; background-image: none !important; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="content">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo">Q</div>
+        <div>
+          <h1>QuietCut</h1>
+          <div class="sub"><span id="i18nSubtitle">Local silence cutter</span> · <span id="panelVersion"></span></div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div id="engineStatus">engine: ?</div>
+        <div role="button" class="btn" id="btnSettings" title="Settings">⚙</div>
+      </div>
+    </div>
+
+    <div id="settingsCard" class="hidden card">
+      <h2 id="i18nSettingsTitle">Settings</h2>
+      <div class="param">
+        <span id="i18nUiLang">Interface language</span>
+        <select id="uiLang" class="select-sm">
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+      <div class="param">
+        <span id="i18nWhisperLang">Whisper language</span>
+        <select id="whisperLang" class="select-sm">
+          <option value="auto">Auto-detect</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+          <option value="pt">Português</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="it">Italiano</option>
+          <option value="ja">日本語</option>
+        </select>
+      </div>
+      <label class="checkbox"><input type="checkbox" id="showLog"><span id="i18nShowLog">Show activity log (useful for troubleshooting)</span></label>
+      <label class="checkbox"><input type="checkbox" id="liteMode"><span id="i18nLiteMode">Lightweight UI: disable rounded corners &amp; gradients</span></label>
+      <label class="checkbox"><input type="checkbox" id="followPremiere"><span id="i18nFollowPremiere">Sync playhead indicator with Premiere timeline</span></label>
+      <label class="checkbox"><input type="checkbox" id="markSequence"><span id="i18nMarkSequence">Add timeline markers on detected silences</span></label>
+    </div>
+
+    <div id="messagesHome"></div>
+    <div id="messagesBox">
+      <div id="errorBox" class="hidden"></div>
+      <div id="progressBox" class="hidden"></div>
+      <div id="doneBox" class="hidden"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="i18nSeqTitle">Sequence</h2>
+      <div id="sequenceLabel">(not read yet)</div>
+      <div role="button" class="btn" id="btnRead">Read active sequence</div>
+      <div class="note" id="i18nApplyTo">Apply to:</div>
+      <div class="segments" id="scopeGroup">
+        <div role="button" id="scopeFull" class="btn active">Full sequence</div>
+        <div role="button" id="scopeSelection" class="btn">Selected clips</div>
+        <div role="button" id="scopeInOut" class="btn">In / Out range</div>
+      </div>
+      <div id="scopeInfo" class="note"></div>
+      <div class="note" id="i18nTracksNote">Audio tracks used to detect speech:</div>
+      <div id="tracksBox"></div>
+    </div>
+
+    <div class="card">
+      <h2 id="i18nPresetTitle">Preset</h2>
+      <div class="param">
+        <select id="presetSelect"></select>
+        <span id="presetState" class="sub"></span>
+      </div>
+      <div class="row">
+        <div role="button" class="btn" id="btnSavePreset">Save to preset</div>
+        <div role="button" class="btn" id="btnResetPreset">Discard changes</div>
+      </div>
+      <div class="param">
+        <input id="presetName" type="text" placeholder="Preset name (e.g. Podcast)">
+      </div>
+      <div class="row">
+        <div role="button" class="btn" id="btnCreatePreset">Create</div>
+        <div role="button" class="btn" id="btnRenamePreset">Rename</div>
+        <div role="button" class="btn" id="btnDeletePreset">Delete</div>
+      </div>
+
+      <h2 class="sep" id="i18nParamsTitle">Parameters</h2>
+      <div class="param"><span id="i18nThreshold">Silence threshold (dB)</span><input id="thresholdDb" type="text"></div>
+      <div class="param"><span id="i18nMinSilence">Remove silences longer than (ms)</span><input id="minSilence" type="text"></div>
+      <div class="param"><span id="i18nMinSpeech">Keep speech longer than (ms)</span><input id="minSpeech" type="text"></div>
+      <div class="param"><span id="i18nPadBefore">Padding before speech (ms)</span><input id="padBefore" type="text"></div>
+      <div class="param"><span id="i18nPadAfter">Padding after speech (ms)</span><input id="padAfter" type="text"></div>
+
+      <label class="checkbox" id="protectWordsLabel"><input id="protectWords" type="checkbox" checked><span id="i18nProtectWords">Protect words (never cut inside a word recognized by local Whisper)</span></label>
+      <div id="whisperHint" class="hidden"></div>
+      <label class="checkbox"><input id="tightCut" type="checkbox" checked><span id="i18nTightCut">Tight voice cuts (snap cuts right to speech edges, trimming breaths &amp; clicks)</span></label>
+
+      <div class="row">
+        <div role="button" class="btn" id="btnAutoThreshold">Auto threshold</div>
+        <div role="button" id="btnAnalyze" class="btn primary">Analyze</div>
+      </div>
+    </div>
+
+    <div id="resultCard" class="hidden card">
+      <h2 id="i18nPreviewTitle">Preview</h2>
+      <div id="summaryBox"></div>
+      <div id="warningsBox"></div>
+      <div id="waveWrap">
+        <div id="wave">
+          <div id="waveRuler"></div>
+          <div id="waveArea">
+            <div id="waveOutside"></div>
+            <div id="waveCuts"></div>
+            <div id="waveSaved"></div>
+            <div id="waveBars"></div>
+            <div id="waveLane"></div>
+            <div id="waveLaneCuts"></div>
+            <div id="waveLaneSaved"></div>
+            <div id="waveScale"></div>
+            <div id="waveTags"></div>
+            <div id="waveThreshold"><span id="waveThresholdText"></span></div>
+            <div id="wavePlayhead" class="hidden"></div>
+            <div id="waveWheel"><div id="waveWheelTall"></div></div>
+          </div>
+          <div id="waveControls">
+            <div role="button" class="btn mini" id="waveFit">Fit</div>
+            <div role="button" class="btn mini" id="waveAutoDb">Auto dB</div>
+            <div role="button" class="btn mini" id="waveViewMode"></div>
+          </div>
+          <div id="waveZoom">
+            <div role="button" class="btn mini" id="waveZoomOut">−</div>
+            <div id="waveZoomTrack"><div id="waveZoomLine"></div><div id="waveZoomFill"></div><div id="waveZoomThumb"></div></div>
+            <div role="button" class="btn mini" id="waveZoomIn">+</div>
+          </div>
+        </div>
+        <div class="wave-legend">
+          <span class="item"><span class="swatch kept"></span><span id="i18nLegKept">Kept</span></span>
+          <span class="item"><span class="swatch cut"></span><span id="i18nLegCut">Cut</span></span>
+          <span class="item"><span class="swatch sound"></span><span id="i18nLegSound">Sound inside cut (boosted)</span></span>
+          <span class="item hidden" id="legendSaved"><span class="swatch saved"></span><span id="i18nLegSaved">Saved</span></span>
+          <span class="item"><span class="dash"></span><span id="i18nLegThreshold">Threshold</span></span>
+          <span class="item hidden" id="legendOutside"><span class="swatch outside"></span><span id="i18nLegOutside">Untouched</span></span>
+          <span id="waveReadout"></span>
+        </div>
+        <div id="waveMap">
+          <div id="waveMapBars"></div>
+          <div id="waveWindow"><div id="waveHandleLeft"></div><div id="waveHandleRight"></div></div>
+          <div id="waveMapPlayhead" class="hidden"></div>
+        </div>
+        <div class="wave-map-axis"><span>00:00</span><span id="waveDuration"></span></div>
+        <label class="checkbox"><input id="followPlayback" type="checkbox" checked><span id="i18nFollowPlayback">Follow Premiere playback</span></label>
+        <div class="note" id="i18nWaveHelp">Scroll wheel: zoom at pointer · Shift + wheel: pan · Drag the yellow line to adjust threshold (re-analyzes automatically) · Click or drag on waveform to scrub Premiere playhead.</div>
+      </div>
+      <div class="note" id="i18nListHelp">Click any cut to jump there in Premiere. If you hear something worth keeping (amber bars inside red), click "Save" to preserve it.</div>
+      <div id="cutList"></div>
+      <div role="button" id="btnApply" class="btn primary">Apply cuts</div>
+    </div>
+
+    <div id="logCard" class="hidden card">
+      <h2 id="i18nLogTitle">Log</h2>
+      <div class="row">
+        <div role="button" class="btn" id="btnCopyLog">Copy log</div>
+        <div role="button" class="btn" id="btnClearLog">Clear</div>
+      </div>
+      <textarea id="logArea" readonly></textarea>
+    </div>
+  </div>
+
+  <div id="undoBar" class="hidden">
+    <div id="undoText"></div>
+    <div class="row">
+      <div role="button" class="btn" id="btnUndo">↶ Undo</div>
+      <div role="button" class="btn primary" id="btnKeep">✓ Keep changes</div>
+    </div>
+  </div>
+
+  <script src="index.js"></script>
+</body>
+</html>
