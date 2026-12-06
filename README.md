@@ -1,6 +1,6 @@
 # QuietCut
 
-**English** · [Español](README.es.md)
+**English** · [Español](README.es.md) · [Latest Release](https://github.com/tecnotutostv-rgb/quietcut/releases/latest)
 
 **QuietCut** is a fast, 100% local silence cutter for **Adobe Premiere Pro** (Windows & macOS). It detects and removes dead air from your timeline with frame-accurate voice boundary detection, an interactive waveform preview, and optional offline Whisper word protection — with **zero subscriptions, zero cloud uploads, and zero API keys**.
 

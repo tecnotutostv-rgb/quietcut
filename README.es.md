@@ -1,6 +1,6 @@
 # QuietCut
 
-[English](README.md) · **Español**
+[English](README.md) · **Español** · [Última versión](https://github.com/tecnotutostv-rgb/quietcut/releases/latest)
 
 **QuietCut** es una extensión rápida y 100 % local para **Adobe Premiere Pro** (Windows y macOS) que detecta y recorta silencios de tu secuencia con cortes precisos al borde de la voz, vista previa interactiva de onda y protección opcional de palabras con Whisper en local — **sin suscripciones, sin subir nada a la nube y sin claves de API**.
 
